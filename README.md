@@ -29,4 +29,4 @@ Test and validation of the complete system.
 &emsp; Implemented temperature, humidity and light intensity sensor logic and moved all sensor code into seperate files <br />
 &emsp; Creating a code outline for the server and measurement platform <br />
 26.11.2026: <br />
-&emsp; Add component selection section to README  <br />
+&emsp; Add component selection section to README  <br /><br />
