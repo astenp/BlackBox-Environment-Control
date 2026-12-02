@@ -27,6 +27,6 @@ Test and validation of the complete system.
 &emsp; Prototyped simple I2C polling code to verify communication and learn how the sensors behave <br /> <br />
 19.11.2026: <br />
 &emsp; Implemented temperature, humidity and light intensity sensor logic and moved all sensor code into seperate files <br />
-&emsp; Creating a code outline for the server and measurement platform <br />
+&emsp; Creating a code outline for the server and measurement platform <br /><br />
 26.11.2026: <br />
-&emsp; Add component selection section to README  <br /><br />
+&emsp; Add component selection section to README  <br />
