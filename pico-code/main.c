@@ -6,7 +6,12 @@
 **/
 
 #include <stdio.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
 #include "pico/stdlib.h"
+#include "pico/stdio_usb.h"
+#include "tusb.h"
 #include "hardware/i2c.h"
 #include "hardware/uart.h"
 #include "hts221.h"
@@ -75,19 +80,24 @@ int main()
     tsl25721_init();
 
     while (true) {
-
-        printf("------------------\n");
-        
         float h = hts221_readHumidity(H0_rH_x2,H1_rH_x2,H0_T0_OUT,H1_T0_OUT);
         float t = hts221_readTemp(T0_degC, T1_degC, T0_OUT, T1_OUT);
-
-        printf("HTS221 READ: humidity: %f  temperature: %f \n", h, t);
-      
-        //sleep_ms(150);
-        
         float lux = tsl25721_readLux();
-        
-        printf("TSL25721 READ: lux: %f\n",lux);
+
+        /* USB CDC is polled and the frame is dropped if the host is absent or
+         * the endpoint cannot accept it immediately. Sensor acquisition is
+         * therefore never held up by a disconnected/slow CM4. */
+        static uint32_t sequence = 0;
+        char message[256];
+        int length = snprintf(message, sizeof(message),
+            "{\"type\":\"measurement\",\"protocol_version\":1,\"sequence\":%lu,\"humidity_percent\":%.3f,\"temperature_celsius\":%.3f,\"light_lux\":%.3f,\"uptime_ms\":%llu}\n",
+            (unsigned long)sequence++, h, t, lux,
+            (unsigned long long)to_ms_since_boot(get_absolute_time()));
+        if (length > 0 && length < (int)sizeof(message) &&
+            stdio_usb_connected() && tud_cdc_write_available() >= (uint32_t)length) {
+            tud_cdc_write(message, (uint32_t)length);
+            tud_cdc_write_flush();
+        }
 
         sleep_ms(1000);
         }

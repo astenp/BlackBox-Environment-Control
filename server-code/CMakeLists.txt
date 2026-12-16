@@ -40,3 +40,9 @@ add_executable(protocol_tests
 
 target_link_libraries(protocol_tests PRIVATE darkbox_core)
 add_test(NAME protocol_tests COMMAND protocol_tests)
+
+add_executable(transport_tests
+    tests/test_transport.c
+)
+target_link_libraries(transport_tests PRIVATE darkbox_core)
+add_test(NAME transport_tests COMMAND transport_tests)
