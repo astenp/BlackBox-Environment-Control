@@ -32,3 +32,5 @@ Test and validation of the complete system.
 &emsp; Add component selection section to README  <br /><br />
 03.11.2026: <br />
 &emsp; Creating basic serial connection  <br /><br />
+10.11.2026: <br />
+&emsp; Simplifying serial connection and adding basic command structure  <br /><br />

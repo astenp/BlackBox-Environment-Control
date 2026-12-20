@@ -7,8 +7,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
 add_library(darkbox_core
-    src/protocol.c
-    src/transport.c
+    src/serial.c
 )
 
 target_include_directories(darkbox_core
@@ -34,15 +33,3 @@ target_link_libraries(darkbox_server PRIVATE darkbox_core)
 
 enable_testing()
 
-add_executable(protocol_tests
-    tests/test_protocol.c
-)
-
-target_link_libraries(protocol_tests PRIVATE darkbox_core)
-add_test(NAME protocol_tests COMMAND protocol_tests)
-
-add_executable(transport_tests
-    tests/test_transport.c
-)
-target_link_libraries(transport_tests PRIVATE darkbox_core)
-add_test(NAME transport_tests COMMAND transport_tests)

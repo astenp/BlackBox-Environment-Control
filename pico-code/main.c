@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include "pico/stdlib.h"
 #include "pico/stdio_usb.h"
@@ -40,6 +41,41 @@
 // Pins can be changed, see the GPIO function select table in the datasheet for information on GPIO assignments
 #define UART_TX_PIN 4
 #define UART_RX_PIN 5
+
+static char command_line[256];
+static size_t command_length;
+
+/* USB CDC receive is polled so sensor reads and the one-second cadence continue. */
+static void poll_commands(void)
+{
+    while (tud_cdc_available()) {
+        char ch = (char)tud_cdc_read_char();
+        if (ch == '\r') continue;
+        if (ch != '\n') {
+            if (command_length + 1 < sizeof(command_line)) command_line[command_length++] = ch;
+            else command_length = 0; /* discard an oversized frame */
+            continue;
+        }
+        command_line[command_length] = '\0';
+        unsigned id = 0;
+        const char *type = strstr(command_line, "\"type\":\"command\"");
+        const char *version = strstr(command_line, "\"protocol_version\":1");
+        const char *id_field = strstr(command_line, "\"id\":");
+        const char *command_field = strstr(command_line, "\"command\":\"");
+        if (type && version && id_field && command_field) {
+            id = (unsigned)strtoul(id_field + 5, NULL, 10);
+            const char *name = command_field + strlen("\"command\":\"");
+            if (strncmp(name, "ping\"", 5) == 0) {
+                printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":true,\"message\":\"pong\"}\n", id);
+                tud_cdc_write_flush();
+            } else {
+                printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":false,\"message\":\"unsupported\"}\n", id);
+                tud_cdc_write_flush();
+            }
+        }
+        command_length = 0;
+    }
+}
 
 int main()
 {
@@ -80,6 +116,7 @@ int main()
     tsl25721_init();
 
     while (true) {
+        poll_commands();
         float h = hts221_readHumidity(H0_rH_x2,H1_rH_x2,H0_T0_OUT,H1_T0_OUT);
         float t = hts221_readTemp(T0_degC, T1_degC, T0_OUT, T1_OUT);
         float lux = tsl25721_readLux();
@@ -98,6 +135,8 @@ int main()
             tud_cdc_write(message, (uint32_t)length);
             tud_cdc_write_flush();
         }
+
+        poll_commands();
 
         sleep_ms(1000);
         }
