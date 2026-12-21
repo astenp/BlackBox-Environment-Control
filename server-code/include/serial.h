@@ -6,6 +6,8 @@
 
 #define DARKBOX_SERIAL_DEFAULT_DEVICE "/dev/ttyACM0"
 #define DARKBOX_SERIAL_MAX_LINE 1024
+#define DARKBOX_SERIAL_MIN_INTERVAL_MS 100U
+#define DARKBOX_SERIAL_MAX_INTERVAL_MS 60000U
 
 typedef struct {
     uint32_t sequence;
@@ -29,6 +31,7 @@ int darkbox_serial_read_line(darkbox_serial *serial, char *line, size_t capacity
 int darkbox_serial_parse_measurement(const char *line, darkbox_measurement *measurement);
 /* Writes one complete JSON object as a newline-terminated frame. */
 int darkbox_serial_send_command(darkbox_serial *serial, uint32_t id, const char *command);
+int darkbox_serial_set_interval(darkbox_serial *serial, uint32_t id, uint32_t interval_ms);
 void darkbox_serial_close(darkbox_serial *serial);
 
 #endif

@@ -26,11 +26,11 @@ int darkbox_serial_open(darkbox_serial *serial, const char *device, unsigned int
     if (!serial || (!device && baud == 0) || (device && speed == 0)) { errno = EINVAL; return -1; }
     memset(serial, 0, sizeof(*serial)); serial->fd = -1;
     if (!device) { serial->mock = 1; return 0; }
-    serial->fd = open(device, O_RDWR | O_NOCTTY);
+    serial->fd = open(device, O_RDWR | O_NOCTTY | O_NONBLOCK);
     if (serial->fd < 0) return -1;
     if (tcgetattr(serial->fd, &options) != 0) goto fail;
     cfmakeraw(&options); (void)cfsetispeed(&options, speed); (void)cfsetospeed(&options, speed);
-    options.c_cflag |= CLOCAL | CREAD; options.c_cc[VMIN] = 1; options.c_cc[VTIME] = 0;
+    options.c_cflag |= CLOCAL | CREAD; options.c_cc[VMIN] = 0; options.c_cc[VTIME] = 0;
     if (tcsetattr(serial->fd, TCSANOW, &options) != 0) goto fail;
     return 0;
 fail:
@@ -54,8 +54,8 @@ int darkbox_serial_read_line(darkbox_serial *serial, char *line, size_t capacity
         }
         if (serial->rx_length == sizeof(serial->rx)) { serial->rx_length = 0; return -2; }
         char ch; ssize_t n = read(serial->fd, &ch, 1);
-        if (n == 0) return 0;
-        if (n < 0) { if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) continue; return -1; }
+        if (n == 0) return -4;
+        if (n < 0) { if (errno == EAGAIN || errno == EWOULDBLOCK) return -4; if (errno == EINTR) continue; return -1; }
         serial->rx[serial->rx_length++] = ch;
     }
 }
@@ -85,6 +85,15 @@ int darkbox_serial_send_command(darkbox_serial *serial, uint32_t id, const char 
     char frame[DARKBOX_SERIAL_MAX_LINE];
     if (!serial || !command || !*command || strpbrk(command, "\"\\\r\n") || serial->mock) { errno = EINVAL; return -1; }
     int n = snprintf(frame, sizeof(frame), "{\"type\":\"command\",\"protocol_version\":1,\"id\":%u,\"command\":\"%s\"}\n", id, command);
+    if (n < 0 || (size_t)n >= sizeof(frame)) { errno = EMSGSIZE; return -1; }
+    size_t done = 0; while (done < (size_t)n) { ssize_t wrote = write(serial->fd, frame + done, (size_t)n - done); if (wrote < 0) { if (errno == EINTR) continue; return -1; } done += (size_t)wrote; }
+    return 0;
+}
+int darkbox_serial_set_interval(darkbox_serial *serial, uint32_t id, uint32_t interval_ms)
+{
+    char frame[DARKBOX_SERIAL_MAX_LINE];
+    if (!serial || serial->mock || interval_ms < DARKBOX_SERIAL_MIN_INTERVAL_MS || interval_ms > DARKBOX_SERIAL_MAX_INTERVAL_MS) { errno = EINVAL; return -1; }
+    int n = snprintf(frame, sizeof(frame), "{\"type\":\"command\",\"protocol_version\":1,\"id\":%u,\"command\":\"set_interval\",\"interval_ms\":%u}\n", id, interval_ms);
     if (n < 0 || (size_t)n >= sizeof(frame)) { errno = EMSGSIZE; return -1; }
     size_t done = 0; while (done < (size_t)n) { ssize_t wrote = write(serial->fd, frame + done, (size_t)n - done); if (wrote < 0) { if (errno == EINTR) continue; return -1; } done += (size_t)wrote; }
     return 0;

@@ -42,11 +42,29 @@
 #define UART_TX_PIN 4
 #define UART_RX_PIN 5
 
+#define DEFAULT_INTERVAL_MS 1000U
+#define MIN_INTERVAL_MS 100U
+#define MAX_INTERVAL_MS 60000U
+
 static char command_line[256];
 static size_t command_length;
 
 /* USB CDC receive is polled so sensor reads and the one-second cadence continue. */
-static void poll_commands(void)
+static int json_uint(const char *line, const char *key, unsigned long *value)
+{
+    char field[40];
+    if (snprintf(field, sizeof(field), "\"%s\":", key) >= (int)sizeof(field)) return 0;
+    const char *p = strstr(line, field);
+    if (!p) return 0;
+    p += strlen(field);
+    char *end;
+    unsigned long parsed = strtoul(p, &end, 10);
+    if (end == p || (*end != ',' && *end != '}')) return 0;
+    *value = parsed;
+    return 1;
+}
+
+static void poll_commands(uint32_t *interval_ms)
 {
     while (tud_cdc_available()) {
         char ch = (char)tud_cdc_read_char();
@@ -57,16 +75,25 @@ static void poll_commands(void)
             continue;
         }
         command_line[command_length] = '\0';
+        unsigned long parsed_id = 0, requested_interval = 0;
         unsigned id = 0;
         const char *type = strstr(command_line, "\"type\":\"command\"");
         const char *version = strstr(command_line, "\"protocol_version\":1");
         const char *id_field = strstr(command_line, "\"id\":");
         const char *command_field = strstr(command_line, "\"command\":\"");
-        if (type && version && id_field && command_field) {
-            id = (unsigned)strtoul(id_field + 5, NULL, 10);
+        if (type && version && id_field && command_field && json_uint(command_line, "id", &parsed_id) && parsed_id <= UINT32_MAX) {
+            id = (unsigned)parsed_id;
             const char *name = command_field + strlen("\"command\":\"");
             if (strncmp(name, "ping\"", 5) == 0) {
                 printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":true,\"message\":\"pong\"}\n", id);
+                tud_cdc_write_flush();
+            } else if (strncmp(name, "set_interval\"", 13) == 0 && json_uint(command_line, "interval_ms", &requested_interval)) {
+                if (requested_interval >= MIN_INTERVAL_MS && requested_interval <= MAX_INTERVAL_MS) {
+                    *interval_ms = (uint32_t)requested_interval;
+                    printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":true,\"message\":\"interval_updated\",\"interval_ms\":%u}\n", id, *interval_ms);
+                } else {
+                    printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":false,\"message\":\"interval_out_of_range\",\"min_interval_ms\":%u,\"max_interval_ms\":%u}\n", id, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
+                }
                 tud_cdc_write_flush();
             } else {
                 printf("{\"type\":\"command_result\",\"protocol_version\":1,\"id\":%u,\"ok\":false,\"message\":\"unsupported\"}\n", id);
@@ -115,8 +142,9 @@ int main()
 
     tsl25721_init();
 
+    uint32_t interval_ms = DEFAULT_INTERVAL_MS;
     while (true) {
-        poll_commands();
+        poll_commands(&interval_ms);
         float h = hts221_readHumidity(H0_rH_x2,H1_rH_x2,H0_T0_OUT,H1_T0_OUT);
         float t = hts221_readTemp(T0_degC, T1_degC, T0_OUT, T1_OUT);
         float lux = tsl25721_readLux();
@@ -136,9 +164,17 @@ int main()
             tud_cdc_write_flush();
         }
 
-        poll_commands();
+        poll_commands(&interval_ms);
 
-        sleep_ms(1000);
+        /* Poll between measurements so a live host command is not delayed by
+         * the full (possibly long) sampling interval. */
+        absolute_time_t sleep_deadline = make_timeout_time_ms(interval_ms);
+        while (!time_reached(sleep_deadline)) {
+            uint32_t old_interval_ms = interval_ms;
+            poll_commands(&interval_ms);
+            if (interval_ms != old_interval_ms) sleep_deadline = make_timeout_time_ms(interval_ms);
+            sleep_ms(10);
         }
+    }
     return 0;
 }
