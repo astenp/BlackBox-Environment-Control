@@ -34,3 +34,5 @@ Test and validation of the complete system.
 &emsp; Creating basic serial connection  <br /><br />
 10.11.2026: <br />
 &emsp; Simplifying serial connection and adding basic command structure  <br /><br />
+17.11.2026: <br />
+&emsp; Added interval setting  <br /><br />
